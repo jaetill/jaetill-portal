@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       # --omit=dev: only fail on production-runtime vulnerabilities.
       # --audit-level=high: moderate findings reported but don't gate.
       - name: Audit root deps
