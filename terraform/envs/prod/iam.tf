@@ -44,6 +44,7 @@ resource "aws_iam_role_policy" "invite_cognito_admin" {
           "cognito-idp:AdminRemoveUserFromGroup",
           "cognito-idp:AdminListGroupsForUser",
           "cognito-idp:AdminGetUser",
+          "cognito-idp:AdminDeleteUser",
           "cognito-idp:ListUsers",
         ]
         Resource = "arn:aws:cognito-idp:${var.aws_region}:${var.aws_account_id}:userpool/us-east-2_xneeJzaDJ"
