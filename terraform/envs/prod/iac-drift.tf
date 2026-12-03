@@ -13,7 +13,7 @@
 # on every bucket, dynamodb:Scan, etc.) that a refresh-only plan never needs.
 # Intentional omissions (security goals, not gaps): secretsmanager:GetSecretValue,
 # ssm:GetParameter*, s3:GetObject (outside tfstate), s3:ListBucket (outside
-# tfstate), iam:GetAccountAuthorizationDetails (bulk account recon).
+# tfstate and the app bucket's HeadBucket check), iam:GetAccountAuthorizationDetails (bulk account recon).
 
 resource "aws_iam_role" "iac_drift" {
   name               = "jaetill-portal-iac-drift"
@@ -64,21 +64,18 @@ data "aws_iam_policy_document" "iac_drift_introspect" {
       "iam:GetPolicy",
       "iam:GetPolicyVersion",
       "iam:ListPolicies",
+      "iam:ListPolicyVersions",
+      "iam:ListRoleTags",
+      "iam:ListInstanceProfilesForRole",
     ]
     resources = ["*"]
   }
   statement {
     sid    = "LambdaRead"
     effect = "Allow"
-    actions = [
-      "lambda:GetFunction",
-      "lambda:GetFunctionConfiguration",
-      "lambda:GetPolicy",
-      "lambda:ListFunctions",
-      "lambda:ListAliases",
-      "lambda:ListVersionsByFunction",
-      "lambda:ListEventSourceMappings",
-    ]
+    # Get*/List* on Lambda are control-plane reads (config, policy, code-signing,
+    # aliases). Provider v6 reads GetFunctionCodeSigningConfig on every function.
+    actions   = ["lambda:Get*", "lambda:List*"]
     resources = ["*"]
   }
   statement {
@@ -88,15 +85,9 @@ data "aws_iam_policy_document" "iac_drift_introspect" {
     resources = ["*"]
   }
   statement {
-    sid    = "CloudFrontRead"
-    effect = "Allow"
-    actions = [
-      "cloudfront:GetDistribution",
-      "cloudfront:GetDistributionConfig",
-      "cloudfront:GetOriginAccessControl",
-      "cloudfront:GetOriginAccessControlConfig",
-      "cloudfront:ListTagsForResource",
-    ]
+    sid       = "CloudFrontRead"
+    effect    = "Allow"
+    actions   = ["cloudfront:Get*", "cloudfront:List*", "cloudfront:Describe*"]
     resources = ["*"]
   }
   statement {
@@ -109,9 +100,20 @@ data "aws_iam_policy_document" "iac_drift_introspect" {
       "s3:GetReplicationConfiguration",
       "s3:GetBucketPublicAccessBlock",
       "s3:GetBucketOwnershipControls",
+      "s3:GetAccelerateConfiguration",
       "s3:ListAllMyBuckets",
     ]
     resources = ["*"]
+  }
+  statement {
+    # HeadBucket (the provider's existence check on aws_s3_bucket) requires
+    # s3:ListBucket. Without it the bucket reads as deleted and plan proposes
+    # recreating it. Scoped to the app bucket only: this lists key names, never
+    # object content.
+    sid       = "S3HeadAppBucket"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::jaetill-portal"]
   }
   statement {
     sid    = "SecretsManagerMetadataOnly"
@@ -126,7 +128,7 @@ data "aws_iam_policy_document" "iac_drift_introspect" {
   statement {
     sid       = "CloudWatchRead"
     effect    = "Allow"
-    actions   = ["cloudwatch:Describe*", "cloudwatch:List*", "logs:Describe*"]
+    actions   = ["cloudwatch:Describe*", "cloudwatch:List*", "logs:Describe*", "logs:ListTagsForResource", "logs:ListTagsLogGroup"]
     resources = ["*"]
   }
   statement {
