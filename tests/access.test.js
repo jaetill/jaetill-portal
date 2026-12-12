@@ -73,3 +73,14 @@ describe('invite.js create flow', () => {
     expect(SOURCE).toMatch(/action === 'set-groups'\) return await handleSetGroups\(body\)/);
   });
 });
+
+describe('Edit access editor (src/js/main.js)', () => {
+  const MAIN = readFileSync(resolve(process.cwd(), 'src/js/main.js'), 'utf8');
+  it("reads a user's groups from the loaded list, not an HTML attribute", () => {
+    // Regression: groups were once JSON-encoded into data-groups, but escape()
+    // leaves quotes alone, so the attribute broke, every box started unticked,
+    // and Save would have stripped the user's apps.
+    expect(MAIN).not.toMatch(/data-groups/);
+    expect(MAIN).toMatch(/adminUsersByEmail\.get\(email\)/);
+  });
+});

@@ -218,6 +218,10 @@ const APP_LABEL_BY_GROUP = {
   'carto-users': { label: 'Carto', cls: 'bg-slate-200 text-slate-800' },
 };
 
+// Latest user list from GET /invite, keyed by email. The Edit access editor
+// reads a user's groups from here rather than from an HTML attribute.
+let adminUsersByEmail = new Map();
+
 async function loadAdminUsers() {
   const status = document.getElementById('admin-users-status');
   const tbody = document.getElementById('admin-users-tbody');
@@ -235,6 +239,7 @@ async function loadAdminUsers() {
     if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
 
     const users = data.users || [];
+    adminUsersByEmail = new Map(users.filter((u) => u.email).map((u) => [u.email, u]));
     if (users.length === 0) {
       tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-gray-400">No users yet.</td></tr>`;
       status.textContent = '0 users';
@@ -267,7 +272,7 @@ async function loadAdminUsers() {
           ? `<button class="delete-btn text-xs bg-red-50 text-red-700 hover:bg-red-100 px-2 py-1 rounded" data-email="${email}" data-status="${escape(u.status || '')}">Delete</button>`
           : '';
         const edit = u.email
-          ? `<button class="edit-access-btn text-xs bg-gray-100 text-gray-800 hover:bg-gray-200 px-2 py-1 rounded" data-email="${email}" data-groups="${escape(JSON.stringify(u.groups || []))}">Edit access</button>`
+          ? `<button class="edit-access-btn text-xs bg-gray-100 text-gray-800 hover:bg-gray-200 px-2 py-1 rounded" data-email="${email}">Edit access</button>`
           : '';
         const action =
           [edit, nudge, del].filter(Boolean).join(' ') ||
@@ -379,12 +384,7 @@ function openAccessEditor(btn) {
   cell.dataset.editing = '1';
   const original = cell.innerHTML;
   const email = btn.dataset.email;
-  let current;
-  try {
-    current = new Set(JSON.parse(btn.dataset.groups || '[]'));
-  } catch {
-    current = new Set();
-  }
+  const current = new Set(adminUsersByEmail.get(email)?.groups || []);
 
   const boxes = KNOWN_APPS.map(
     (a) => `
@@ -433,7 +433,8 @@ function openAccessEditor(btn) {
       // Redraw from the server's view after a beat, so "Saved" is actually seen.
       setTimeout(loadAdminUsers, 600);
     } catch (err) {
-      status.textContent = `Failed: ${err.message}`;
+      // Adds/removes apply one at a time, so a failure can leave some applied.
+      status.textContent = `Failed: ${err.message} Some changes may have applied; Refresh to check.`;
       status.className = 'access-status text-xs text-red-600';
       save.disabled = false;
     }
