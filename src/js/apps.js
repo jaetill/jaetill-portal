@@ -52,7 +52,7 @@ export const APPS = [
   {
     id: 'splendor',
     name: 'Splendor',
-    description: 'Marvel Splendor against AI opponents.',
+    description: 'Splendor, Olympus edition — play friends or Easy / Medium / Hard bots.',
     url: 'https://splendor.jaetill.com',
     icon: '💎',
     accent: 'from-rose-50 to-pink-100',

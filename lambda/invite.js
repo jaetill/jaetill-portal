@@ -3,17 +3,22 @@
  *              GET  /invite — list all users with their app groups (admin table)
  * Auth:        Cognito JWT (caller must be in `admins` group)
  * Env vars:    USER_POOL_ID, REGION, ALLOWED_ORIGIN, FROM_EMAIL, SIGN_IN_URL
- * Cognito:     AdminCreateUser, AdminAddUserToGroup, AdminListGroupsForUser,
- *              AdminSetUserPassword, AdminDeleteUser, ListUsers against the
- *              shared pool
+ * Cognito:     AdminCreateUser, AdminAddUserToGroup, AdminRemoveUserFromGroup,
+ *              AdminListGroupsForUser, AdminSetUserPassword, AdminDeleteUser,
+ *              ListUsers against the shared pool
  *
- * Actions:     POST body.action — create (default), nudge, nudge-all-stuck,
- *              delete
+ * Actions:     POST body.action — create (default), set-groups, nudge,
+ *              nudge-all-stuck, delete
  *
  * POST body:   { "email": "alice@example.com", "apps": ["meal-planner", "game-night"] }
  *              Idempotent. If the user already exists, just adds the requested
- *              groups. New users are created with email_verified=true and Cognito
- *              sends an invitation email with a temp password.
+ *              groups. `apps` may be empty: the account then gets only the open
+ *              apps (e.g. Splendor). New users are created with email_verified=true
+ *              and get our own Postmark invite with a temp password.
+ *
+ * set-groups:  { "action": "set-groups", "email": "...", "apps": [...] }
+ *              Makes the user's app groups exactly `apps` (adds and removes).
+ *              Never touches `admins` or other non-app groups.
  *
  * GET response: { users: [{ email, status, createdAt, groups: [...] }, ...] }
  *               Returns ALL users in the pool (cross-app, not just app-specific).
@@ -23,6 +28,7 @@ const {
   CognitoIdentityProviderClient,
   AdminCreateUserCommand,
   AdminAddUserToGroupCommand,
+  AdminRemoveUserFromGroupCommand,
   AdminListGroupsForUserCommand,
   AdminSetUserPasswordCommand,
   AdminDeleteUserCommand,
@@ -32,6 +38,7 @@ const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client
 const crypto = require('crypto');
 const { Sentry } = require('./lib/sentry');
 const { buildAccessEmail } = require('./lib/emails');
+const { APP_TO_GROUP, APP_LABEL, OPEN_APP_LABELS, diffAppGroups } = require('./lib/access');
 const https = require('https');
 
 const cognito = new CognitoIdentityProviderClient({ region: process.env.REGION });
@@ -89,20 +96,6 @@ function generateTempPassword() {
 }
 const POOL_ID = process.env.USER_POOL_ID;
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://jaetill.com';
-
-const APP_TO_GROUP = {
-  'meal-planner': 'meal-planner-users',
-  'game-night': 'game-night-users',
-  carto: 'carto-users',
-};
-
-// Human-readable names for the invite email, so the invitee is told what they
-// were actually granted rather than a bare list of slugs.
-const APP_LABEL = {
-  'meal-planner': 'Meal Planner',
-  'game-night': 'Game Night',
-  carto: 'Carto',
-};
 
 // ── Helpers ─────────────────────────────────────────────────────
 
@@ -163,9 +156,10 @@ exports.handler = Sentry.wrapHandler(async (event) => {
   if (action === 'nudge') return await handleNudgeOne(body);
   if (action === 'nudge-all-stuck') return await handleNudgeAllStuck();
   if (action === 'delete') return await handleDeleteUser(body, claims);
+  if (action === 'set-groups') return await handleSetGroups(body);
   if (action !== 'create') {
     return resp(400, {
-      message: `Unknown action '${action}'. Expected one of: create, nudge, nudge-all-stuck, delete.`,
+      message: `Unknown action '${action}'. Expected one of: create, set-groups, nudge, nudge-all-stuck, delete.`,
     });
   }
 
@@ -175,9 +169,7 @@ exports.handler = Sentry.wrapHandler(async (event) => {
   if (!email || !email.includes('@')) {
     return resp(400, { message: 'Valid email required' });
   }
-  if (apps.length === 0) {
-    return resp(400, { message: 'At least one app must be selected' });
-  }
+  // No apps is fine: every account can use the open apps (OPEN_APP_LABELS).
 
   const groupNames = apps.map((a) => APP_TO_GROUP[a]);
   if (groupNames.some((g) => !g)) {
@@ -261,7 +253,7 @@ exports.handler = Sentry.wrapHandler(async (event) => {
         email,
         tempPassword,
         signInUrl: SIGN_IN_URL,
-        appNames: apps.map((a) => APP_LABEL[a]).filter(Boolean),
+        appNames: [...apps.map((a) => APP_LABEL[a]).filter(Boolean), ...OPEN_APP_LABELS],
       });
       await postmark(POSTMARK_API_KEY, {
         To: email,
@@ -288,12 +280,89 @@ exports.handler = Sentry.wrapHandler(async (event) => {
     emailSent,
     groups: groupNames,
     message: !isNew
-      ? `${email} added to ${groupNames.join(', ')}.`
+      ? groupNames.length
+        ? `${email} already has an account; added ${groupNames.join(', ')}.`
+        : `${email} already has an account; nothing to add.`
       : emailSent
         ? `Invitation sent to ${email}.`
         : `${email} was created, but the invitation email failed to send. Use Nudge in the table below to try again.`,
   });
 });
+
+// ── POST { action: 'set-groups', email, apps } — edit an existing user's apps ──
+
+async function handleSetGroups(body) {
+  const email = (body.email || '').trim().toLowerCase();
+  const apps = Array.isArray(body.apps) ? body.apps : null;
+  if (!email || !email.includes('@')) return resp(400, { message: 'Valid email required' });
+  if (!apps) return resp(400, { message: 'apps must be an array (may be empty)' });
+
+  let username;
+  try {
+    const lookup = await cognito.send(
+      new ListUsersCommand({ UserPoolId: POOL_ID, Filter: `email = "${email}"`, Limit: 1 }),
+    );
+    if (!lookup.Users || lookup.Users.length === 0) {
+      return resp(404, { message: `No user with email ${email}` });
+    }
+    username = lookup.Users[0].Username;
+  } catch (err) {
+    console.error('ListUsers (set-groups) failed:', err);
+    return resp(500, { message: err.message || 'Could not look up user' });
+  }
+
+  let current;
+  try {
+    const r = await cognito.send(
+      new AdminListGroupsForUserCommand({ UserPoolId: POOL_ID, Username: username }),
+    );
+    current = (r.Groups || []).map((g) => g.GroupName);
+  } catch (err) {
+    console.error('AdminListGroupsForUser (set-groups) failed:', err);
+    return resp(500, { message: err.message || 'Could not read current groups' });
+  }
+
+  const { add, remove, unknown } = diffAppGroups(current, apps);
+  if (unknown.length) {
+    return resp(400, { message: `Unknown app id; valid: ${Object.keys(APP_TO_GROUP).join(', ')}` });
+  }
+
+  // Apply one by one and stop on the first failure, reporting what did change.
+  const done = [];
+  try {
+    for (const grp of add) {
+      await cognito.send(
+        new AdminAddUserToGroupCommand({ UserPoolId: POOL_ID, Username: username, GroupName: grp }),
+      );
+      done.push(`+${grp}`);
+    }
+    for (const grp of remove) {
+      await cognito.send(
+        new AdminRemoveUserFromGroupCommand({
+          UserPoolId: POOL_ID,
+          Username: username,
+          GroupName: grp,
+        }),
+      );
+      done.push(`-${grp}`);
+    }
+  } catch (err) {
+    console.error(`set-groups ${email} failed after [${done.join(', ')}]:`, err);
+    return resp(500, {
+      message: `Partly applied (${done.join(', ') || 'nothing'}) before an error: ${err.message}`,
+    });
+  }
+
+  const groups = [...current.filter((g) => !remove.includes(g)), ...add];
+  console.log(JSON.stringify({ event: 'set-groups', email, add, remove }));
+  return resp(200, {
+    email,
+    groups,
+    added: add,
+    removed: remove,
+    message: add.length || remove.length ? `Updated apps for ${email}.` : `No change for ${email}.`,
+  });
+}
 
 // ── GET /invite — list all users + their app groups ────────────────
 

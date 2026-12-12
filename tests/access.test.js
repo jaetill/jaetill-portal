@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vitest';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { APPS } from '../src/js/apps.js';
+
+// lambda/ is CommonJS; load it the way the Lambda runtime does.
+const require = createRequire(import.meta.url);
+const { APP_TO_GROUP, OPEN_APP_LABELS, diffAppGroups } = require(
+  resolve(process.cwd(), 'lambda/lib/access.js'),
+);
+
+describe('diffAppGroups', () => {
+  it('adds missing app groups and removes unchecked ones', () => {
+    const r = diffAppGroups(['meal-planner-users', 'carto-users'], ['meal-planner', 'game-night']);
+    expect(r.add).toEqual(['game-night-users']);
+    expect(r.remove).toEqual(['carto-users']);
+    expect(r.unknown).toEqual([]);
+  });
+
+  it('never removes admins or other non-app groups', () => {
+    const r = diffAppGroups(['admins', 'meal-planner-users', 'some-other-group'], []);
+    expect(r.remove).toEqual(['meal-planner-users']);
+    expect(r.add).toEqual([]);
+  });
+
+  it('is a no-op when access already matches', () => {
+    const r = diffAppGroups(['game-night-users'], ['game-night']);
+    expect(r).toEqual({ add: [], remove: [], unknown: [] });
+  });
+
+  it('flags unknown app ids, including open apps that have no group', () => {
+    expect(diffAppGroups([], ['splendor', 'nope']).unknown).toEqual(['splendor', 'nope']);
+  });
+});
+
+describe('lambda access map stays in step with the launcher catalog', () => {
+  it('every grantable app maps to the group its tile requires', () => {
+    for (const [id, group] of Object.entries(APP_TO_GROUP)) {
+      const app = APPS.find((a) => a.id === id);
+      expect(app, `${id} missing from src/js/apps.js`).toBeDefined();
+      expect(app.groups).toContain(group);
+    }
+  });
+
+  it('every open (groups: []) app is named in invite emails', () => {
+    const open = APPS.filter((a) => !a.hidden && a.groups.length === 0).map((a) => a.name);
+    expect([...OPEN_APP_LABELS].sort()).toEqual(open.sort());
+  });
+});
+
+describe('invite.js create flow', () => {
+  const SOURCE = readFileSync(resolve(process.cwd(), 'lambda/invite.js'), 'utf8');
+  it('allows an invite with no app groups (open apps only)', () => {
+    expect(SOURCE).not.toMatch(/At least one app must be selected/);
+  });
+  it('routes the set-groups action', () => {
+    expect(SOURCE).toMatch(/action === 'set-groups'\) return await handleSetGroups\(body\)/);
+  });
+});

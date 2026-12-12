@@ -8,16 +8,20 @@ import {
   getAccessToken,
 } from './auth.js';
 import { registerPasskey, listPasskeys, deletePasskey } from './passkey.js';
-import { appsForUser } from './apps.js';
+import { appsForUser, APPS } from './apps.js';
 import { API_BASE } from './config.js';
 
 const root = document.getElementById('app');
 
+// Apps an admin grants per user (each maps to a Cognito group in lambda/lib/access.js).
 const KNOWN_APPS = [
-  { id: 'meal-planner', name: 'Meal Planner' },
-  { id: 'game-night', name: 'Game Night' },
-  { id: 'carto', name: 'Carto' },
+  { id: 'meal-planner', name: 'Meal Planner', group: 'meal-planner-users' },
+  { id: 'game-night', name: 'Game Night', group: 'game-night-users' },
+  { id: 'carto', name: 'Carto', group: 'carto-users' },
 ];
+
+// Apps every signed-in account can use without being granted anything.
+const OPEN_APP_NAMES = APPS.filter((a) => !a.hidden && a.groups.length === 0).map((a) => a.name);
 
 function init() {
   if (!isAuthenticated()) {
@@ -151,6 +155,11 @@ function renderAdminSection() {
         <fieldset>
           <legend class="text-sm font-medium text-gray-700 mb-2">Grant access to:</legend>
           <div class="space-y-1">${checkboxes}</div>
+          ${
+            OPEN_APP_NAMES.length
+              ? `<p class="text-xs text-gray-500 mt-2">Every account also gets ${escape(OPEN_APP_NAMES.join(', '))}. To invite someone for just that, leave the boxes unticked.</p>`
+              : ''
+          }
         </fieldset>
         <div class="flex items-center gap-3 pt-2">
           <button type="submit" id="invite-btn"
@@ -260,14 +269,18 @@ async function loadAdminUsers() {
         const del = u.email
           ? `<button class="delete-btn text-xs bg-red-50 text-red-700 hover:bg-red-100 px-2 py-1 rounded" data-email="${email}" data-status="${escape(u.status || '')}">Delete</button>`
           : '';
+        const edit = u.email
+          ? `<button class="edit-access-btn text-xs bg-gray-100 text-gray-800 hover:bg-gray-200 px-2 py-1 rounded" data-email="${email}" data-groups="${escape((u.groups || []).join(' '))}">Edit access</button>`
+          : '';
         const action =
-          [nudge, del].filter(Boolean).join(' ') || '<span class="text-gray-300 text-xs">—</span>';
+          [edit, nudge, del].filter(Boolean).join(' ') ||
+          '<span class="text-gray-300 text-xs">—</span>';
         return `
         <tr class="border-b last:border-0">
           <td class="py-2 pr-4 font-medium text-gray-900">${escape(u.email || '(no email)')}</td>
           <td class="py-2 pr-4"><span class="inline-block px-2 py-0.5 rounded-full text-xs font-medium ${pill.cls}">${escape(pill.label)}</span></td>
           <td class="py-2 pr-4 text-gray-600">${escape(joined)}</td>
-          <td class="py-2 pr-4">${apps || '<span class="text-gray-400 text-xs">none</span>'}</td>
+          <td class="py-2 pr-4 apps-cell">${apps || `<span class="text-gray-400 text-xs">${OPEN_APP_NAMES.length ? 'open apps only' : 'none'}</span>`}</td>
           <td class="py-2">${action}</td>
         </tr>
       `;
@@ -277,6 +290,11 @@ async function loadAdminUsers() {
     // Wire per-row nudge buttons.
     tbody.querySelectorAll('.nudge-btn').forEach((btn) => {
       btn.addEventListener('click', () => handleNudgeOne(btn));
+    });
+
+    // Wire per-row edit-access buttons.
+    tbody.querySelectorAll('.edit-access-btn').forEach((btn) => {
+      btn.addEventListener('click', () => openAccessEditor(btn));
     });
 
     // Wire per-row delete buttons.
@@ -322,12 +340,6 @@ async function handleInviteSubmit(e) {
     status.className = 'text-sm text-red-600';
     return;
   }
-  if (apps.length === 0) {
-    status.textContent = 'Pick at least one app.';
-    status.className = 'text-sm text-red-600';
-    return;
-  }
-
   btn.disabled = true;
   btn.textContent = 'Sending…';
 
@@ -357,6 +369,70 @@ async function handleInviteSubmit(e) {
     btn.disabled = false;
     btn.textContent = 'Send invite';
   }
+}
+
+// ── Admin: edit an existing user's apps ─────────────────────────
+
+// Swaps the row's Apps cell for checkboxes + Save/Cancel. Admin status is shown
+// but not editable here (the backend never touches the admins group either).
+function openAccessEditor(btn) {
+  const row = btn.closest('tr');
+  const cell = row?.querySelector('.apps-cell');
+  if (!cell || cell.dataset.editing) return;
+  cell.dataset.editing = '1';
+  const original = cell.innerHTML;
+  const email = btn.dataset.email;
+  const current = new Set((btn.dataset.groups || '').split(' ').filter(Boolean));
+
+  const boxes = KNOWN_APPS.map(
+    (a) => `
+      <label class="flex items-center gap-2 text-xs">
+        <input type="checkbox" value="${escape(a.id)}" ${current.has(a.group) ? 'checked' : ''} class="rounded" />
+        ${escape(a.name)}
+      </label>`,
+  ).join('');
+  cell.innerHTML = `
+    <div class="space-y-1">
+      ${current.has('admins') ? '<p class="text-xs text-gray-500">Admin (not changed here)</p>' : ''}
+      ${boxes}
+      <div class="flex items-center gap-2 pt-1">
+        <button class="save-access text-xs bg-gray-900 text-white px-2 py-1 rounded hover:bg-gray-800">Save</button>
+        <button class="cancel-access text-xs text-gray-600 hover:text-gray-900">Cancel</button>
+        <span class="access-status text-xs"></span>
+      </div>
+    </div>`;
+
+  cell.querySelector('.cancel-access').addEventListener('click', () => {
+    cell.innerHTML = original;
+    delete cell.dataset.editing;
+  });
+  cell.querySelector('.save-access').addEventListener('click', async (e) => {
+    const save = e.currentTarget;
+    const status = cell.querySelector('.access-status');
+    const apps = Array.from(cell.querySelectorAll('input[type="checkbox"]:checked')).map(
+      (el) => el.value,
+    );
+    save.disabled = true;
+    status.textContent = 'Saving…';
+    status.className = 'access-status text-xs text-gray-500';
+    try {
+      const res = await fetch(`${API_BASE}/invite`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${getIdToken()}`,
+        },
+        body: JSON.stringify({ action: 'set-groups', email, apps }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+      loadAdminUsers(); // redraw the table from the server's view
+    } catch (err) {
+      status.textContent = `Failed: ${err.message}`;
+      status.className = 'access-status text-xs text-red-600';
+      save.disabled = false;
+    }
+  });
 }
 
 // ── Admin nudge actions ────────────────────────────────────────
