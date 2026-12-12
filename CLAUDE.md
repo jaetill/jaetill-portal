@@ -39,19 +39,20 @@ Single-page launcher at the apex `jaetill.com`. Users sign in once via Cognito H
 
 ## Frontend source map
 
-| File                   | Purpose                                                                                                               |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `index.html`           | Launcher entry — empty `<div id="app">` shell, JS renders tiles                                                       |
-| `callback.html`        | OAuth redirect target — exchanges code for tokens, redirects to `/`                                                   |
-| `src/js/main.js`       | App shell — auth gate, render sign-in or launcher                                                                     |
-| `src/js/auth.js`       | PKCE flow — verifier/challenge generation, redirect, code exchange, refresh, logout, JWT decode                       |
-| `src/js/callback.js`   | Calls `handleCallback()`, redirects to `/` on success                                                                 |
-| `src/js/apps.js`       | Static app catalog + group-based filter — each app entry has a `groups: [...]` field that matches Cognito group names |
-| `src/js/passkey.js`    | Direct WebAuthn API calls against Cognito (StartWebAuthnRegistration / List / Delete)                                 |
-| `src/js/config.js`     | Cognito domain, client ID, redirect/logout URIs, scopes, `API_BASE` for the invite Lambda                             |
-| `lambda/invite.js`     | Admin handler — create / nudge / nudge-all-stuck / delete                                                             |
-| `lambda/lib/emails.js` | Invite + reminder email bodies. Pure and unit tested; both variants share the credentials block and sign-in link      |
-| `src/style.css`        | Tailwind entry (`@import "tailwindcss";`)                                                                             |
+| File                   | Purpose                                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `index.html`           | Launcher entry — empty `<div id="app">` shell, JS renders tiles                                                                     |
+| `callback.html`        | OAuth redirect target — exchanges code for tokens, redirects to `/`                                                                 |
+| `src/js/main.js`       | App shell — auth gate, render sign-in or launcher                                                                                   |
+| `src/js/auth.js`       | PKCE flow — verifier/challenge generation, redirect, code exchange, refresh, logout, JWT decode                                     |
+| `src/js/callback.js`   | Calls `handleCallback()`, redirects to `/` on success                                                                               |
+| `src/js/apps.js`       | Static app catalog + group-based filter — each app entry has a `groups: [...]` field that matches Cognito group names               |
+| `src/js/passkey.js`    | Direct WebAuthn API calls against Cognito (StartWebAuthnRegistration / List / Delete)                                               |
+| `src/js/config.js`     | Cognito domain, client ID, redirect/logout URIs, scopes, `API_BASE` for the invite Lambda                                           |
+| `lambda/invite.js`     | Admin handler — create / nudge / nudge-all-stuck / delete                                                                           |
+| `lambda/lib/access.js` | App ↔ group map, open-app labels and `diffAppGroups`. Pure and unit tested; keep in step with `src/js/apps.js` (a test enforces it) |
+| `lambda/lib/emails.js` | Invite + reminder email bodies. Pure and unit tested; both variants share the credentials block and sign-in link                    |
+| `src/style.css`        | Tailwind entry (`@import "tailwindcss";`)                                                                                           |
 
 ## API routes
 
@@ -63,12 +64,13 @@ Single-page launcher at the apex `jaetill.com`. Users sign in once via Cognito H
 
 ### POST actions
 
-| `action`           | Purpose                                                                                                                                                                                                                                                                       |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create` (default) | Create user (idempotent) + add to app groups, then send a Postmark invite carrying the credentials, a portal link, and the app names granted. Cognito's own invitation email is **suppressed** — its default template has no link in it, which is why invitees used to strand |
-| `nudge`            | For a `FORCE_CHANGE_PASSWORD` user: fresh temp password + Postmark re-invite. 60 s in-memory cooldown                                                                                                                                                                         |
-| `nudge-all-stuck`  | Same, for every stuck user                                                                                                                                                                                                                                                    |
-| `delete`           | `AdminDeleteUser` on any status. Refuses self-deletion — losing your own `admins` membership locks you out of the portal permanently                                                                                                                                          |
+| `action`           | Purpose                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create` (default) | Create user (idempotent) + add to app groups (`apps` may be empty — the account then gets only open apps like Splendor), then send a Postmark invite carrying the credentials, a portal link, and the app names granted. Cognito's own invitation email is **suppressed** — its default template has no link in it, which is why invitees used to strand |
+| `set-groups`       | Edit an existing user's apps: `{ email, apps }` becomes their exact set of app groups (adds and removes via `diffAppGroups` in `lambda/lib/access.js`). Never touches `admins` or non-app groups. Drives the **Edit access** button in the user table                                                                                                    |
+| `nudge`            | For a `FORCE_CHANGE_PASSWORD` user: fresh temp password + Postmark re-invite. 60 s in-memory cooldown                                                                                                                                                                                                                                                    |
+| `nudge-all-stuck`  | Same, for every stuck user                                                                                                                                                                                                                                                                                                                               |
+| `delete`           | `AdminDeleteUser` on any status. Refuses self-deletion — losing your own `admins` membership locks you out of the portal permanently                                                                                                                                                                                                                     |
 
 Deleting a `CONFIRMED` user is destructive past Cognito: sibling apps key S3
 objects by Cognito username (`profiles/{userId}.json`,
@@ -166,7 +168,7 @@ The App Client must include `http://localhost:5173/callback.html` in its callbac
 
 - **No `aws-amplify` dependency** — PKCE flow is hand-rolled (~150 lines, Web Crypto API). Avoids ~500 KB of Amplify, smaller attack surface, easier to audit. The trade-off is more bespoke code; mitigated by the simplicity of the flow.
 - Tokens stored in `localStorage` (not `sessionStorage`) so a refresh keeps the user signed in. Trade-off: XSS exfiltration risk. Mitigations: portal renders no user-supplied HTML, no third-party scripts. **TODO:** add a strict CSP via CloudFront response-headers policy.
-- The portal does NOT use Cognito groups today — every authenticated user sees every app. `apps.js` has a placeholder `appsForUser(claims)` that can filter by `claims['cognito:groups']` once group-based access lands.
+- Cognito groups drive both sides of access: the launcher shows a tile only if the user is in one of its `groups` (`appsForUser` in `apps.js`; empty `groups` = open to every signed-in user, e.g. Splendor), and admins set each user's app groups with **Edit access** in the user table (`set-groups`). The grantable list is derived from `apps.js` (`grantableApps()`); `lambda/lib/access.js` must match it, which `tests/access.test.js` enforces.
 - Game-night currently lives on GitHub Pages, not a CloudFront subdomain. The tile URL is a placeholder until game-night moves under jaetill.com or we link directly to the github.io URL.
 - ai-teacher is intentionally **not** in the launcher — it uses direct Google OAuth (Drive/Classroom scopes) and is scoped to a different user (Heidi). Adding it would weaken the SSO story.
 

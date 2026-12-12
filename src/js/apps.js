@@ -1,12 +1,13 @@
 // Static app catalog. To add an app, add an entry here — no infra change required.
 //
-// `groups` is reserved for future Cognito-group-based access control. When non-empty,
-// `appsForUser()` will only return the app if the user's claims include one of the
-// listed groups. Today, every authenticated user sees every non-hidden app.
+// `groups`: the Cognito groups that may see the tile. Empty = open to every
+// signed-in user (e.g. Splendor). `appsForUser()` filters on the user's
+// `cognito:groups` claim. Apps gated on an app group (not `admins`) are the ones
+// an admin can grant in the portal; they must also be listed in
+// lambda/lib/access.js (a test enforces that).
 //
 // `hidden: true` removes the app from the launcher entirely, regardless of groups.
-// Use for apps that should not be advertised in the public launcher (e.g., carto
-// is pen-testing related and intentionally not surfaced).
+// Use for apps that should not be advertised in the public launcher.
 
 export const APPS = [
   {
@@ -52,7 +53,7 @@ export const APPS = [
   {
     id: 'splendor',
     name: 'Splendor',
-    description: 'Marvel Splendor against AI opponents.',
+    description: 'Splendor, Olympus edition — play friends or Easy / Medium / Hard bots.',
     url: 'https://splendor.jaetill.com',
     icon: '💎',
     accent: 'from-rose-50 to-pink-100',
@@ -67,4 +68,13 @@ export function appsForUser(claims) {
     (app) =>
       !app.hidden && (app.groups.length === 0 || app.groups.some((g) => userGroups.includes(g))),
   );
+}
+
+/** Apps an admin grants per user: gated on a single app group (not `admins`). */
+export function grantableApps() {
+  return APPS.filter((a) => a.groups.length > 0 && !a.groups.includes('admins')).map((a) => ({
+    id: a.id,
+    name: a.name,
+    group: a.groups[0],
+  }));
 }
