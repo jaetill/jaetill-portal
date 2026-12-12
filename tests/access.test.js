@@ -68,8 +68,8 @@ describe('lambda access map stays in step with the launcher catalog', () => {
 
 describe('invite.js create flow', () => {
   const SOURCE = readFileSync(resolve(process.cwd(), 'lambda/invite.js'), 'utf8');
-  it('allows an invite with no app groups (open apps only)', () => {
-    expect(SOURCE).not.toMatch(/At least one app must be selected/);
+  it('allows an empty invite only while some app is open to every account', () => {
+    expect(SOURCE).toMatch(/apps\.length === 0 && OPEN_APP_LABELS\.length === 0/);
   });
   it('builds every ListUsers email filter through the escaping helper', () => {
     expect(SOURCE).not.toMatch(/Filter: `email = /);
