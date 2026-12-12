@@ -216,6 +216,7 @@ const APP_LABEL_BY_GROUP = {
   'meal-planner-users': { label: 'Meal Planner', cls: 'bg-emerald-100 text-emerald-800' },
   'game-night-users': { label: 'Game Night', cls: 'bg-amber-100 text-amber-800' },
   'carto-users': { label: 'Carto', cls: 'bg-slate-200 text-slate-800' },
+  'splendor-users': { label: 'Splendor', cls: 'bg-rose-100 text-rose-800' },
 };
 
 // Latest user list from GET /invite, keyed by email. The Edit access editor
@@ -342,6 +343,13 @@ async function handleInviteSubmit(e) {
     status.className = 'text-sm text-red-600';
     return;
   }
+  // With no open apps, an invite with nothing ticked would grant nothing.
+  if (apps.length === 0 && OPEN_APP_NAMES.length === 0) {
+    status.textContent = 'Pick at least one app.';
+    status.className = 'text-sm text-red-600';
+    return;
+  }
+
   btn.disabled = true;
   btn.textContent = 'Sending…';
 

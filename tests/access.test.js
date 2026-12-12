@@ -29,8 +29,14 @@ describe('diffAppGroups', () => {
     expect(r).toEqual({ add: [], remove: [], unknown: [] });
   });
 
-  it('flags unknown app ids, including open apps that have no group', () => {
-    expect(diffAppGroups([], ['splendor', 'nope']).unknown).toEqual(['splendor', 'nope']);
+  it('flags unknown app ids', () => {
+    expect(diffAppGroups([], ['nope', 'draft']).unknown).toEqual(['nope', 'draft']);
+  });
+
+  it('grants Splendor through its own group', () => {
+    expect(diffAppGroups(['game-night-users'], ['game-night', 'splendor']).add).toEqual([
+      'splendor-users',
+    ]);
   });
 
   it('rejects prototype keys instead of treating them as apps', () => {
