@@ -168,7 +168,7 @@ The App Client must include `http://localhost:5173/callback.html` in its callbac
 
 - **No `aws-amplify` dependency** — PKCE flow is hand-rolled (~150 lines, Web Crypto API). Avoids ~500 KB of Amplify, smaller attack surface, easier to audit. The trade-off is more bespoke code; mitigated by the simplicity of the flow.
 - Tokens stored in `localStorage` (not `sessionStorage`) so a refresh keeps the user signed in. Trade-off: XSS exfiltration risk. Mitigations: portal renders no user-supplied HTML, no third-party scripts. **TODO:** add a strict CSP via CloudFront response-headers policy.
-- The portal does NOT use Cognito groups today — every authenticated user sees every app. `apps.js` has a placeholder `appsForUser(claims)` that can filter by `claims['cognito:groups']` once group-based access lands.
+- Cognito groups drive both sides of access: the launcher shows a tile only if the user is in one of its `groups` (`appsForUser` in `apps.js`; empty `groups` = open to every signed-in user, e.g. Splendor), and admins set each user's app groups with **Edit access** in the user table (`set-groups`). The grantable list is derived from `apps.js` (`grantableApps()`); `lambda/lib/access.js` must match it, which `tests/access.test.js` enforces.
 - Game-night currently lives on GitHub Pages, not a CloudFront subdomain. The tile URL is a placeholder until game-night moves under jaetill.com or we link directly to the github.io URL.
 - ai-teacher is intentionally **not** in the launcher — it uses direct Google OAuth (Drive/Classroom scopes) and is scoped to a different user (Heidi). Adding it would weaken the SSO story.
 

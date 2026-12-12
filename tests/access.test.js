@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { APPS } from '../src/js/apps.js';
+import { APPS, grantableApps } from '../src/js/apps.js';
 
 // lambda/ is CommonJS; load it the way the Lambda runtime does.
 const require = createRequire(import.meta.url);
@@ -32,6 +32,12 @@ describe('diffAppGroups', () => {
   it('flags unknown app ids, including open apps that have no group', () => {
     expect(diffAppGroups([], ['splendor', 'nope']).unknown).toEqual(['splendor', 'nope']);
   });
+
+  it('rejects prototype keys instead of treating them as apps', () => {
+    const r = diffAppGroups([], ['__proto__', 'constructor', 'toString']);
+    expect(r.unknown).toEqual(['__proto__', 'constructor', 'toString']);
+    expect(r.add).toEqual([]);
+  });
 });
 
 describe('lambda access map stays in step with the launcher catalog', () => {
@@ -41,6 +47,11 @@ describe('lambda access map stays in step with the launcher catalog', () => {
       expect(app, `${id} missing from src/js/apps.js`).toBeDefined();
       expect(app.groups).toContain(group);
     }
+  });
+
+  it('the apps admins can grant in the UI are exactly the ones the Lambda accepts', () => {
+    const ui = Object.fromEntries(grantableApps().map((a) => [a.id, a.group]));
+    expect(ui).toEqual(APP_TO_GROUP);
   });
 
   it('every open (groups: []) app is named in invite emails', () => {
@@ -53,6 +64,10 @@ describe('invite.js create flow', () => {
   const SOURCE = readFileSync(resolve(process.cwd(), 'lambda/invite.js'), 'utf8');
   it('allows an invite with no app groups (open apps only)', () => {
     expect(SOURCE).not.toMatch(/At least one app must be selected/);
+  });
+  it('builds every ListUsers email filter through the escaping helper', () => {
+    expect(SOURCE).not.toMatch(/Filter: `email = /);
+    expect(SOURCE.match(/Filter: emailFilter\(email\)/g)?.length).toBe(4);
   });
   it('routes the set-groups action', () => {
     expect(SOURCE).toMatch(/action === 'set-groups'\) return await handleSetGroups\(body\)/);

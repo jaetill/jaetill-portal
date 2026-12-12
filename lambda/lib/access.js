@@ -38,8 +38,10 @@ const MANAGED_GROUPS = new Set(Object.values(APP_TO_GROUP));
  * @returns {{ add: string[], remove: string[], unknown: string[] }}
  */
 function diffAppGroups(currentGroups, apps) {
-  const unknown = apps.filter((a) => !APP_TO_GROUP[a]);
-  const desired = new Set(apps.map((a) => APP_TO_GROUP[a]).filter(Boolean));
+  // Own-property check: a plain lookup would accept '__proto__', 'constructor', etc.
+  const known = (a) => typeof a === 'string' && Object.hasOwn(APP_TO_GROUP, a);
+  const unknown = apps.filter((a) => !known(a));
+  const desired = new Set(apps.filter(known).map((a) => APP_TO_GROUP[a]));
   const current = new Set(currentGroups);
   const add = [...desired].filter((g) => !current.has(g));
   const remove = [...current].filter((g) => MANAGED_GROUPS.has(g) && !desired.has(g));

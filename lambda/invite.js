@@ -113,6 +113,13 @@ function resp(statusCode, body) {
   return { statusCode, headers: corsHeaders(), body: JSON.stringify(body) };
 }
 
+// Cognito ListUsers filter for an exact email. Escape backslashes and quotes so
+// a crafted address can't break out of the quoted value and widen the match
+// (tracked as #81 for the older call sites; all four now go through here).
+function emailFilter(email) {
+  return `email = "${String(email).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
 // API Gateway delivers cognito:groups as either a JSON array or a "[a b c]" string.
 function parseGroups(claim) {
   if (!claim) return [];
@@ -171,7 +178,7 @@ exports.handler = Sentry.wrapHandler(async (event) => {
   }
   // No apps is fine: every account can use the open apps (OPEN_APP_LABELS).
 
-  const groupNames = apps.map((a) => APP_TO_GROUP[a]);
+  const groupNames = apps.map((a) => (Object.hasOwn(APP_TO_GROUP, a) ? APP_TO_GROUP[a] : null));
   if (groupNames.some((g) => !g)) {
     return resp(400, { message: `Unknown app id; valid: ${Object.keys(APP_TO_GROUP).join(', ')}` });
   }
@@ -215,7 +222,7 @@ exports.handler = Sentry.wrapHandler(async (event) => {
     const lookup = await cognito.send(
       new ListUsersCommand({
         UserPoolId: POOL_ID,
-        Filter: `email = "${email}"`,
+        Filter: emailFilter(email),
         Limit: 1,
       }),
     );
@@ -300,7 +307,7 @@ async function handleSetGroups(body) {
   let username;
   try {
     const lookup = await cognito.send(
-      new ListUsersCommand({ UserPoolId: POOL_ID, Filter: `email = "${email}"`, Limit: 1 }),
+      new ListUsersCommand({ UserPoolId: POOL_ID, Filter: emailFilter(email), Limit: 1 }),
     );
     if (!lookup.Users || lookup.Users.length === 0) {
       return resp(404, { message: `No user with email ${email}` });
@@ -450,7 +457,7 @@ async function handleNudgeOne(body) {
   const lookup = await cognito.send(
     new ListUsersCommand({
       UserPoolId: POOL_ID,
-      Filter: `email = "${email}"`,
+      Filter: emailFilter(email),
       Limit: 1,
     }),
   );
@@ -530,7 +537,7 @@ async function handleDeleteUser(body, claims) {
   const lookup = await cognito.send(
     new ListUsersCommand({
       UserPoolId: POOL_ID,
-      Filter: `email = "${email}"`,
+      Filter: emailFilter(email),
       Limit: 1,
     }),
   );

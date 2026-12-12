@@ -8,17 +8,14 @@ import {
   getAccessToken,
 } from './auth.js';
 import { registerPasskey, listPasskeys, deletePasskey } from './passkey.js';
-import { appsForUser, APPS } from './apps.js';
+import { appsForUser, APPS, grantableApps } from './apps.js';
 import { API_BASE } from './config.js';
 
 const root = document.getElementById('app');
 
-// Apps an admin grants per user (each maps to a Cognito group in lambda/lib/access.js).
-const KNOWN_APPS = [
-  { id: 'meal-planner', name: 'Meal Planner', group: 'meal-planner-users' },
-  { id: 'game-night', name: 'Game Night', group: 'game-night-users' },
-  { id: 'carto', name: 'Carto', group: 'carto-users' },
-];
+// Apps an admin grants per user, derived from the catalog so a new app shows up
+// in the invite form and the Edit access editor automatically.
+const KNOWN_APPS = grantableApps();
 
 // Apps every signed-in account can use without being granted anything.
 const OPEN_APP_NAMES = APPS.filter((a) => !a.hidden && a.groups.length === 0).map((a) => a.name);
@@ -270,7 +267,7 @@ async function loadAdminUsers() {
           ? `<button class="delete-btn text-xs bg-red-50 text-red-700 hover:bg-red-100 px-2 py-1 rounded" data-email="${email}" data-status="${escape(u.status || '')}">Delete</button>`
           : '';
         const edit = u.email
-          ? `<button class="edit-access-btn text-xs bg-gray-100 text-gray-800 hover:bg-gray-200 px-2 py-1 rounded" data-email="${email}" data-groups="${escape((u.groups || []).join(' '))}">Edit access</button>`
+          ? `<button class="edit-access-btn text-xs bg-gray-100 text-gray-800 hover:bg-gray-200 px-2 py-1 rounded" data-email="${email}" data-groups="${escape(JSON.stringify(u.groups || []))}">Edit access</button>`
           : '';
         const action =
           [edit, nudge, del].filter(Boolean).join(' ') ||
@@ -382,7 +379,12 @@ function openAccessEditor(btn) {
   cell.dataset.editing = '1';
   const original = cell.innerHTML;
   const email = btn.dataset.email;
-  const current = new Set((btn.dataset.groups || '').split(' ').filter(Boolean));
+  let current;
+  try {
+    current = new Set(JSON.parse(btn.dataset.groups || '[]'));
+  } catch {
+    current = new Set();
+  }
 
   const boxes = KNOWN_APPS.map(
     (a) => `
@@ -426,7 +428,10 @@ function openAccessEditor(btn) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
-      loadAdminUsers(); // redraw the table from the server's view
+      status.textContent = 'Saved';
+      status.className = 'access-status text-xs text-green-600';
+      // Redraw from the server's view after a beat, so "Saved" is actually seen.
+      setTimeout(loadAdminUsers, 600);
     } catch (err) {
       status.textContent = `Failed: ${err.message}`;
       status.className = 'access-status text-xs text-red-600';
