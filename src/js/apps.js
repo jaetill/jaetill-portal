@@ -1,7 +1,7 @@
 // Static app catalog. To add an app, add an entry here — no infra change required.
 //
 // `groups`: the Cognito groups that may see the tile. Empty = open to every
-// signed-in user (e.g. Splendor). `appsForUser()` filters on the user's
+// signed-in user. `appsForUser()` filters on the user's
 // `cognito:groups` claim. Apps gated on an app group (not `admins`) are the ones
 // an admin can grant in the portal; they must also be listed in
 // lambda/lib/access.js (a test enforces that).
@@ -57,8 +57,11 @@ export const APPS = [
     url: 'https://splendor.jaetill.com',
     icon: '💎',
     accent: 'from-rose-50 to-pink-100',
-    groups: [],
-    // Empty `groups`: any signed-in user may play (no per-app allowance needed).
+    groups: ['splendor-users'],
+    // Granted per person, not open to every account: it's a fan edition of a
+    // commercial game, shared with family and friends only. Note the site itself
+    // (splendor.jaetill.com) has no login, so this hides the tile, it doesn't
+    // block someone who has the URL.
   },
 ];
 

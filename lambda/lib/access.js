@@ -13,6 +13,7 @@ const APP_TO_GROUP = {
   'meal-planner': 'meal-planner-users',
   'game-night': 'game-night-users',
   carto: 'carto-users',
+  splendor: 'splendor-users',
 };
 
 // Human-readable names for the invite email, so the invitee is told what they
@@ -21,10 +22,11 @@ const APP_LABEL = {
   'meal-planner': 'Meal Planner',
   'game-night': 'Game Night',
   carto: 'Carto',
+  splendor: 'Splendor',
 };
 
-// Apps every account can use, with no group needed.
-const OPEN_APP_LABELS = ['Splendor'];
+// Apps every account can use, with no group needed (none today).
+const OPEN_APP_LABELS = [];
 
 const MANAGED_GROUPS = new Set(Object.values(APP_TO_GROUP));
 

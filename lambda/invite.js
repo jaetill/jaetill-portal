@@ -12,9 +12,10 @@
  *
  * POST body:   { "email": "alice@example.com", "apps": ["meal-planner", "game-night"] }
  *              Idempotent. If the user already exists, just adds the requested
- *              groups. `apps` may be empty: the account then gets only the open
- *              apps (e.g. Splendor). New users are created with email_verified=true
- *              and get our own Postmark invite with a temp password.
+ *              groups. `apps` may be empty only while some app is open to every
+ *              account (OPEN_APP_LABELS); none is today. New users are created
+ *              with email_verified=true and get our own Postmark invite with a
+ *              temp password.
  *
  * set-groups:  { "action": "set-groups", "email": "...", "apps": [...] }
  *              Makes the user's app groups exactly `apps` (adds and removes).
@@ -176,7 +177,11 @@ exports.handler = Sentry.wrapHandler(async (event) => {
   if (!email || !email.includes('@')) {
     return resp(400, { message: 'Valid email required' });
   }
-  // No apps is fine: every account can use the open apps (OPEN_APP_LABELS).
+  // An account with no app groups can use only the open apps; with none open,
+  // it could use nothing, so require at least one.
+  if (apps.length === 0 && OPEN_APP_LABELS.length === 0) {
+    return resp(400, { message: 'At least one app must be selected' });
+  }
 
   const groupNames = apps.map((a) => (Object.hasOwn(APP_TO_GROUP, a) ? APP_TO_GROUP[a] : null));
   if (groupNames.some((g) => !g)) {
