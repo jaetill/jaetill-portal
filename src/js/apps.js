@@ -52,15 +52,16 @@ export const APPS = [
   },
   {
     id: 'splendor',
-    name: 'Splendor',
-    description: 'Splendor, Olympus edition — play friends or Easy / Medium / Hard bots.',
-    url: 'https://splendor.jaetill.com',
+    name: 'Agalma',
+    description: 'Gems for the gods — play friends or Easy / Medium / Hard bots.',
+    url: 'https://agalma.jaetill.com',
     icon: '💎',
     accent: 'from-rose-50 to-pink-100',
     groups: ['splendor-users'],
-    // Granted per person, not open to every account: it's a fan edition of a
-    // commercial game, shared with family and friends only. Note the site itself
-    // (splendor.jaetill.com) has no login, so this hides the tile, it doesn't
+    // Granted per person, not open to every account: a fan game derived from a
+    // commercial one, shared with family and friends only. Renamed from Splendor;
+    // the id and the splendor-users group keep the old name (internal only). Note the site itself
+    // (agalma.jaetill.com) has no login, so this hides the tile, it doesn't
     // block someone who has the URL.
   },
 ];

@@ -22,7 +22,7 @@ const APP_LABEL = {
   'meal-planner': 'Meal Planner',
   'game-night': 'Game Night',
   carto: 'Carto',
-  splendor: 'Splendor',
+  splendor: 'Agalma',
 };
 
 // Apps every account can use, with no group needed (none today).
