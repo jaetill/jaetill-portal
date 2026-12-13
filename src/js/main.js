@@ -216,7 +216,7 @@ const APP_LABEL_BY_GROUP = {
   'meal-planner-users': { label: 'Meal Planner', cls: 'bg-emerald-100 text-emerald-800' },
   'game-night-users': { label: 'Game Night', cls: 'bg-amber-100 text-amber-800' },
   'carto-users': { label: 'Carto', cls: 'bg-slate-200 text-slate-800' },
-  'splendor-users': { label: 'Splendor', cls: 'bg-rose-100 text-rose-800' },
+  'splendor-users': { label: 'Agalma', cls: 'bg-rose-100 text-rose-800' },
 };
 
 // Latest user list from GET /invite, keyed by email. The Edit access editor
