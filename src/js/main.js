@@ -1,6 +1,6 @@
 import './feedback.js';
 import {
-  isAuthenticated,
+  ensureSession,
   startLogin,
   logout,
   parseIdToken,
@@ -20,8 +20,8 @@ const KNOWN_APPS = grantableApps();
 // Apps every signed-in account can use without being granted anything.
 const OPEN_APP_NAMES = APPS.filter((a) => !a.hidden && a.groups.length === 0).map((a) => a.name);
 
-function init() {
-  if (!isAuthenticated()) {
+async function init() {
+  if (!(await ensureSession())) {
     renderSignIn();
     return;
   }

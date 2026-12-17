@@ -94,7 +94,7 @@ Frontend Cognito config is non-secret and hardcoded in `src/js/config.js`.
 
 **Flow** (Authorization Code + PKCE):
 
-1. Hit `jaetill.com` → `auth.js` checks `isAuthenticated()`
+1. Hit `jaetill.com` → `auth.js` calls `ensureSession()`, which renews an expired session with the stored refresh token
 2. Not signed in → click sign-in → generate PKCE verifier + state, redirect to `https://just.jaetill.com/oauth2/authorize?...`
 3. User signs in (passkey preferred, TOTP fallback, federated Google optional — all configured at the User Pool level)
 4. Cognito redirects to `https://jaetill.com/callback.html?code=...&state=...`
