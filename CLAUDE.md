@@ -39,20 +39,21 @@ Single-page launcher at the apex `jaetill.com`. Users sign in once via Cognito H
 
 ## Frontend source map
 
-| File                   | Purpose                                                                                                                             |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `index.html`           | Launcher entry — empty `<div id="app">` shell, JS renders tiles                                                                     |
-| `callback.html`        | OAuth redirect target — exchanges code for tokens, redirects to `/`                                                                 |
-| `src/js/main.js`       | App shell — auth gate, render sign-in or launcher                                                                                   |
-| `src/js/auth.js`       | PKCE flow — verifier/challenge generation, redirect, code exchange, refresh, logout, JWT decode                                     |
-| `src/js/callback.js`   | Calls `handleCallback()`, redirects to `/` on success                                                                               |
-| `src/js/apps.js`       | Static app catalog + group-based filter — each app entry has a `groups: [...]` field that matches Cognito group names               |
-| `src/js/passkey.js`    | Direct WebAuthn API calls against Cognito (StartWebAuthnRegistration / List / Delete)                                               |
-| `src/js/config.js`     | Cognito domain, client ID, redirect/logout URIs, scopes, `API_BASE` for the invite Lambda                                           |
-| `lambda/invite.js`     | Admin handler — create / nudge / nudge-all-stuck / delete                                                                           |
-| `lambda/lib/access.js` | App ↔ group map, open-app labels and `diffAppGroups`. Pure and unit tested; keep in step with `src/js/apps.js` (a test enforces it) |
-| `lambda/lib/emails.js` | Invite + reminder email bodies. Pure and unit tested; both variants share the credentials block and sign-in link                    |
-| `src/style.css`        | Tailwind entry (`@import "tailwindcss";`)                                                                                           |
+| File                      | Purpose                                                                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `index.html`              | Launcher entry — empty `<div id="app">` shell, JS renders tiles                                                                     |
+| `callback.html`           | OAuth redirect target — exchanges code for tokens, redirects to `/`                                                                 |
+| `src/js/main.js`          | App shell — auth gate, render sign-in or launcher                                                                                   |
+| `src/js/auth.js`          | PKCE flow — verifier/challenge generation, redirect, code exchange, refresh, logout, JWT decode                                     |
+| `src/js/callback.js`      | Calls `handleCallback()`, redirects to `/` on success                                                                               |
+| `src/js/apps.js`          | Static app catalog + group-based filter — each app entry has a `groups: [...]` field that matches Cognito group names               |
+| `src/js/passkey.js`       | Direct WebAuthn API calls against Cognito (StartWebAuthnRegistration / List / Delete)                                               |
+| `src/js/config.js`        | Cognito domain, client ID, redirect/logout URIs, scopes, `API_BASE` for the invite Lambda                                           |
+| `lambda/invite.js`        | Admin handler — create / nudge / nudge-all-stuck / delete                                                                           |
+| `lambda/lib/access.js`    | App ↔ group map, open-app labels and `diffAppGroups`. Pure and unit tested; keep in step with `src/js/apps.js` (a test enforces it) |
+| `lambda/lib/household.js` | Lists and joins Meal Planner households through Meal Planner's `/groups` API, forwarding the admin's token                          |
+| `lambda/lib/emails.js`    | Invite + reminder email bodies. Pure and unit tested; both variants share the credentials block and sign-in link                    |
+| `src/style.css`           | Tailwind entry (`@import "tailwindcss";`)                                                                                           |
 
 ## API routes
 
@@ -67,6 +68,7 @@ Single-page launcher at the apex `jaetill.com`. Users sign in once via Cognito H
 | `action`           | Purpose                                                                                                                                                                                                                                                                                                                                                |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `create` (default) | Create user (idempotent) + add to app groups (`apps` may be empty, which grants only open apps; there are none today), then send a Postmark invite carrying the credentials, a portal link, and the app names granted. Cognito's own invitation email is **suppressed** — its default template has no link in it, which is why invitees used to strand |
+| `households`       | Lists the caller's Meal Planner households for the invite form. `create` takes an optional `householdId`, which puts the person in that household before the email is sent; a failure there is reported but doesn't stop the invite                                                                                                                    |
 | `set-groups`       | Edit an existing user's apps: `{ email, apps }` becomes their exact set of app groups (adds and removes via `diffAppGroups` in `lambda/lib/access.js`). Never touches `admins` or non-app groups. Drives the **Edit access** button in the user table                                                                                                  |
 | `nudge`            | For a `FORCE_CHANGE_PASSWORD` user: fresh temp password + Postmark re-invite. 60 s in-memory cooldown                                                                                                                                                                                                                                                  |
 | `nudge-all-stuck`  | Same, for every stuck user                                                                                                                                                                                                                                                                                                                             |
