@@ -8,7 +8,7 @@
  *              ListUsers against the shared pool
  *
  * Actions:     POST body.action — create (default), set-groups, nudge,
- *              nudge-all-stuck, delete
+ *              nudge-all-stuck, delete, households
  *
  * POST body:   { "email": "alice@example.com", "apps": ["meal-planner", "game-night"] }
  *              Idempotent. If the user already exists, just adds the requested
@@ -16,6 +16,12 @@
  *              account (OPEN_APP_LABELS); none is today. New users are created
  *              with email_verified=true and get our own Postmark invite with a
  *              temp password.
+ *
+ *              Optional `householdId` also puts them in that Meal Planner
+ *              household (see lib/household.js).
+ *
+ * households:  { "action": "households" }
+ *              Lists the Meal Planner households the caller belongs to.
  *
  * set-groups:  { "action": "set-groups", "email": "...", "apps": [...] }
  *              Makes the user's app groups exactly `apps` (adds and removes).
@@ -40,6 +46,7 @@ const crypto = require('crypto');
 const { Sentry } = require('./lib/sentry');
 const { buildAccessEmail } = require('./lib/emails');
 const { APP_TO_GROUP, APP_LABEL, OPEN_APP_LABELS, diffAppGroups } = require('./lib/access');
+const { listHouseholds, addToHousehold } = require('./lib/household');
 const https = require('https');
 
 const cognito = new CognitoIdentityProviderClient({ region: process.env.REGION });
@@ -165,9 +172,11 @@ exports.handler = Sentry.wrapHandler(async (event) => {
   if (action === 'nudge-all-stuck') return await handleNudgeAllStuck();
   if (action === 'delete') return await handleDeleteUser(body, claims);
   if (action === 'set-groups') return await handleSetGroups(body);
+  const authorization = event.headers?.Authorization || event.headers?.authorization;
+  if (action === 'households') return await handleHouseholds(authorization);
   if (action !== 'create') {
     return resp(400, {
-      message: `Unknown action '${action}'. Expected one of: create, set-groups, nudge, nudge-all-stuck, delete.`,
+      message: `Unknown action '${action}'. Expected one of: create, set-groups, nudge, nudge-all-stuck, delete, households.`,
     });
   }
 
@@ -186,6 +195,11 @@ exports.handler = Sentry.wrapHandler(async (event) => {
   const groupNames = apps.map((a) => (Object.hasOwn(APP_TO_GROUP, a) ? APP_TO_GROUP[a] : null));
   if (groupNames.some((g) => !g)) {
     return resp(400, { message: `Unknown app id; valid: ${Object.keys(APP_TO_GROUP).join(', ')}` });
+  }
+
+  const { householdId } = body;
+  if (householdId && !apps.includes('meal-planner')) {
+    return resp(400, { message: 'Joining a household needs Meal Planner access too' });
   }
 
   // Create user — idempotent. If the email alias is already taken, look up the
@@ -252,6 +266,26 @@ exports.handler = Sentry.wrapHandler(async (event) => {
     }
   }
 
+  // Before the email goes out, so they land in the household on first sign-in
+  // instead of being given an empty one. The account is fine either way, so a
+  // failure here is reported without stopping the invite.
+  let householdNote = '';
+  let householdFailed = false;
+  if (householdId) {
+    try {
+      const name = await addToHousehold(authorization, { householdId, username, email });
+      householdNote = isNew
+        ? ` They're in ${name}.`
+        : ` They're in ${name}; they can switch to it under Household in Meal Planner.`;
+    } catch (err) {
+      console.error('addToHousehold failed:', err);
+      Sentry.captureException(err);
+      householdFailed = true;
+      householdNote =
+        ' They were NOT added to the household. Send this invite again with the same boxes ticked to retry.';
+    }
+  }
+
   // Only a brand-new account gets an email — the temp password above is the
   // one Cognito actually stored, and it is meaningless for a user who already
   // has a password. To re-send to someone still stuck, use action 'nudge',
@@ -291,15 +325,29 @@ exports.handler = Sentry.wrapHandler(async (event) => {
     isNew,
     emailSent,
     groups: groupNames,
-    message: !isNew
-      ? groupNames.length
-        ? `${email} already has an account; added ${groupNames.join(', ')}.`
-        : `${email} already has an account; nothing to add.`
-      : emailSent
-        ? `Invitation sent to ${email}.`
-        : `${email} was created, but the invitation email failed to send. Use Nudge in the table below to try again.`,
+    householdFailed,
+    message:
+      (!isNew
+        ? groupNames.length
+          ? `${email} already has an account; added ${groupNames.join(', ')}.`
+          : `${email} already has an account; nothing to add.`
+        : emailSent
+          ? `Invitation sent to ${email}.`
+          : `${email} was created, but the invitation email failed to send. Use Nudge in the table below to try again.`) +
+      householdNote,
   });
 });
+
+// ── POST { action: 'households' } — households the admin can invite into ──
+
+async function handleHouseholds(authorization) {
+  try {
+    return resp(200, { households: await listHouseholds(authorization) });
+  } catch (err) {
+    console.error('listHouseholds failed:', err);
+    return resp(502, { message: 'Could not load households from Meal Planner' });
+  }
+}
 
 // ── POST { action: 'set-groups', email, apps } — edit an existing user's apps ──
 
