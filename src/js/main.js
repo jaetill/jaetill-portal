@@ -111,6 +111,7 @@ function renderLauncher(claims) {
   if (isAdmin(claims)) {
     document.getElementById('invite-form').addEventListener('submit', handleInviteSubmit);
     loadAdminUsers();
+    loadInviteHouseholds();
   }
 }
 
@@ -152,6 +153,7 @@ function renderAdminSection() {
         <fieldset>
           <legend class="text-sm font-medium text-gray-700 mb-2">Grant access to:</legend>
           <div class="space-y-1">${checkboxes}</div>
+          <div id="invite-households"></div>
           ${
             OPEN_APP_NAMES.length
               ? `<p class="text-xs text-gray-500 mt-2">Every account also gets ${escape(OPEN_APP_NAMES.join(', '))}. To invite someone for just that, leave the boxes unticked.</p>`
@@ -326,6 +328,54 @@ async function loadAdminUsers() {
   }
 }
 
+// Offers the admin's own Meal Planner households on the invite form. Never
+// ticked by default: a friend should get the app without a say in the menu.
+async function loadInviteHouseholds() {
+  const box = document.getElementById('invite-households');
+  if (!box) return;
+  try {
+    const res = await fetch(`${API_BASE}/invite`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getIdToken()}` },
+      body: JSON.stringify({ action: 'households' }),
+    });
+    const { households = [] } = await res.json();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (households.length === 0) return;
+
+    box.className = 'mt-3 space-y-1';
+    box.innerHTML = `
+      ${households
+        .map(
+          (h) => `
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="household" value="${escape(h.id)}" class="rounded" />
+          Add to my household (${escape(h.name)})
+        </label>`,
+        )
+        .join('')}
+      <p class="text-xs text-gray-500">For people you live with. They can change your recipes and menu.</p>`;
+
+    // A household is no use without the app, and an invite joins only one.
+    const mealPlanner = document.querySelector('input[name="apps"][value="meal-planner"]');
+    const boxes = Array.from(box.querySelectorAll('input'));
+    boxes.forEach((el) =>
+      el.addEventListener('change', () => {
+        if (!el.checked) return;
+        mealPlanner.checked = true;
+        boxes.filter((other) => other !== el).forEach((other) => (other.checked = false));
+      }),
+    );
+    mealPlanner.addEventListener('change', () => {
+      if (!mealPlanner.checked) boxes.forEach((el) => (el.checked = false));
+    });
+  } catch (err) {
+    console.error('Could not load households:', err);
+    box.innerHTML =
+      '<p class="mt-3 text-xs text-gray-500">Couldn\'t load your household. Reload to try again.</p>';
+  }
+}
+
 async function handleInviteSubmit(e) {
   e.preventDefault();
   const status = document.getElementById('invite-status');
@@ -334,6 +384,8 @@ async function handleInviteSubmit(e) {
   const apps = Array.from(document.querySelectorAll('input[name="apps"]:checked')).map(
     (el) => el.value,
   );
+
+  const householdId = document.querySelector('input[name="household"]:checked')?.value;
 
   status.textContent = '';
   status.className = 'text-sm';
@@ -360,7 +412,7 @@ async function handleInviteSubmit(e) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${getIdToken()}`,
       },
-      body: JSON.stringify({ email, apps }),
+      body: JSON.stringify({ email, apps, householdId }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
@@ -368,7 +420,7 @@ async function handleInviteSubmit(e) {
     // user exists but has no way in yet. Don't dress that up as green.
     const stranded = data.isNew && data.emailSent === false;
     status.textContent = data.message;
-    status.className = `text-sm ${stranded ? 'text-amber-700' : 'text-green-600'}`;
+    status.className = `text-sm ${stranded || data.householdFailed ? 'text-amber-700' : 'text-green-600'}`;
     document.getElementById('invite-form').reset();
     // Show them in the table right away — they may need a Nudge or a Delete.
     loadAdminUsers();
