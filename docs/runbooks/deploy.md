@@ -1,6 +1,6 @@
 # Deploy
 
-Portal deploys via CLI, not GitHub Actions. `.github/workflows/deploy.yml` runs on push to `main` but the Lambda update step is currently manual. Phase 4 of platform adoption will add release tracking; Phase 5 will add observability tied to releases.
+The website deploys by itself on every push to `main`: `deploy.yml` publishes it, checks the live site, and puts the last good version back if it is broken (workspace ADR-0056). The Lambda is still uploaded by hand, as described below.
 
 ## Prerequisites
 
