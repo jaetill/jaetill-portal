@@ -8,11 +8,11 @@ import { COGNITO } from './config.js';
 
 const STORAGE = {
   pkceVerifier: 'jp.pkce.verifier',
-  state:        'jp.oauth.state',
-  idToken:      'jp.id.token',
-  accessToken:  'jp.access.token',
+  state: 'jp.oauth.state',
+  idToken: 'jp.id.token',
+  accessToken: 'jp.access.token',
   refreshToken: 'jp.refresh.token',
-  expiresAt:    'jp.expires.at',
+  expiresAt: 'jp.expires.at',
 };
 
 // ── Helpers ─────────────────────────────────────────────────────
@@ -41,8 +41,8 @@ function authBase() {
 }
 
 function storeTokens(tokens) {
-  if (tokens.id_token)      localStorage.setItem(STORAGE.idToken,      tokens.id_token);
-  if (tokens.access_token)  localStorage.setItem(STORAGE.accessToken,  tokens.access_token);
+  if (tokens.id_token) localStorage.setItem(STORAGE.idToken, tokens.id_token);
+  if (tokens.access_token) localStorage.setItem(STORAGE.accessToken, tokens.access_token);
   if (tokens.refresh_token) localStorage.setItem(STORAGE.refreshToken, tokens.refresh_token);
   if (tokens.expires_in) {
     const expiresAt = Date.now() + tokens.expires_in * 1000;
@@ -51,7 +51,7 @@ function storeTokens(tokens) {
 }
 
 function clearTokens() {
-  Object.values(STORAGE).forEach(k => {
+  Object.values(STORAGE).forEach((k) => {
     localStorage.removeItem(k);
     sessionStorage.removeItem(k);
   });
@@ -60,48 +60,49 @@ function clearTokens() {
 // ── Public API ──────────────────────────────────────────────────
 
 export async function startLogin() {
-  const verifier  = randomString();
-  const state     = randomString();
+  const verifier = randomString();
+  const state = randomString();
   const challenge = await sha256(verifier);
 
   sessionStorage.setItem(STORAGE.pkceVerifier, verifier);
   sessionStorage.setItem(STORAGE.state, state);
 
   const url = new URL(`${authBase()}/oauth2/authorize`);
-  url.searchParams.set('client_id',             COGNITO.clientId);
-  url.searchParams.set('response_type',         'code');
-  url.searchParams.set('scope',                 COGNITO.scopes.join(' '));
-  url.searchParams.set('redirect_uri',          COGNITO.redirectUri);
-  url.searchParams.set('state',                 state);
-  url.searchParams.set('code_challenge',        challenge);
+  url.searchParams.set('client_id', COGNITO.clientId);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('scope', COGNITO.scopes.join(' '));
+  url.searchParams.set('redirect_uri', COGNITO.redirectUri);
+  url.searchParams.set('state', state);
+  url.searchParams.set('code_challenge', challenge);
   url.searchParams.set('code_challenge_method', 'S256');
 
   window.location.assign(url.toString());
 }
 
 export async function handleCallback() {
-  const params         = new URLSearchParams(window.location.search);
-  const code           = params.get('code');
-  const returnedState  = params.get('state');
-  const expectedState  = sessionStorage.getItem(STORAGE.state);
-  const verifier       = sessionStorage.getItem(STORAGE.pkceVerifier);
-  const error          = params.get('error');
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  const returnedState = params.get('state');
+  const expectedState = sessionStorage.getItem(STORAGE.state);
+  const verifier = sessionStorage.getItem(STORAGE.pkceVerifier);
+  const error = params.get('error');
 
-  if (error) throw new Error(`Cognito returned error: ${error} — ${params.get('error_description') || ''}`);
+  if (error)
+    throw new Error(`Cognito returned error: ${error} — ${params.get('error_description') || ''}`);
   if (!code) throw new Error('No authorization code in callback');
   if (!verifier) throw new Error('Missing PKCE verifier — start a fresh sign-in');
   if (returnedState !== expectedState) throw new Error('State mismatch — possible CSRF, aborting');
 
   const body = new URLSearchParams({
-    grant_type:    'authorization_code',
-    client_id:     COGNITO.clientId,
+    grant_type: 'authorization_code',
+    client_id: COGNITO.clientId,
     code,
-    redirect_uri:  COGNITO.redirectUri,
+    redirect_uri: COGNITO.redirectUri,
     code_verifier: verifier,
   });
 
   const res = await fetch(`${authBase()}/oauth2/token`, {
-    method:  'POST',
+    method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
   });
@@ -121,13 +122,13 @@ export async function refresh() {
   if (!refreshToken) throw new Error('No refresh token available');
 
   const body = new URLSearchParams({
-    grant_type:    'refresh_token',
-    client_id:     COGNITO.clientId,
+    grant_type: 'refresh_token',
+    client_id: COGNITO.clientId,
     refresh_token: refreshToken,
   });
 
   const res = await fetch(`${authBase()}/oauth2/token`, {
-    method:  'POST',
+    method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
   });
@@ -167,10 +168,28 @@ export async function ensureSession() {
   }
 }
 
+// Tokens for API calls, renewed first if they expired while the page was open.
+// They throw rather than redirect so a half-filled form isn't lost.
+export async function getFreshIdToken() {
+  await requireSession();
+  return getIdToken();
+}
+
+export async function getFreshAccessToken() {
+  await requireSession();
+  return getAccessToken();
+}
+
+async function requireSession() {
+  if (!(await ensureSession())) {
+    throw new Error('Your session could not be renewed. Reload the page to sign in again.');
+  }
+}
+
 export function logout() {
   clearTokens();
   const url = new URL(`${authBase()}/logout`);
-  url.searchParams.set('client_id',  COGNITO.clientId);
+  url.searchParams.set('client_id', COGNITO.clientId);
   url.searchParams.set('logout_uri', COGNITO.logoutUri);
   window.location.assign(url.toString());
 }

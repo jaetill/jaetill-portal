@@ -4,8 +4,8 @@ import {
   startLogin,
   logout,
   parseIdToken,
-  getIdToken,
-  getAccessToken,
+  getFreshIdToken,
+  getFreshAccessToken,
 } from './auth.js';
 import { registerPasskey, listPasskeys, deletePasskey } from './passkey.js';
 import { appsForUser, APPS, grantableApps } from './apps.js';
@@ -236,7 +236,7 @@ async function loadAdminUsers() {
   try {
     const res = await fetch(`${API_BASE}/invite`, {
       method: 'GET',
-      headers: { Authorization: `Bearer ${getIdToken()}` },
+      headers: { Authorization: `Bearer ${await getFreshIdToken()}` },
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
@@ -336,7 +336,10 @@ async function loadInviteHouseholds() {
   try {
     const res = await fetch(`${API_BASE}/invite`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getIdToken()}` },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${await getFreshIdToken()}`,
+      },
       body: JSON.stringify({ action: 'households' }),
     });
     const { households = [] } = await res.json();
@@ -410,7 +413,7 @@ async function handleInviteSubmit(e) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${getIdToken()}`,
+        Authorization: `Bearer ${await getFreshIdToken()}`,
       },
       body: JSON.stringify({ email, apps, householdId }),
     });
@@ -482,7 +485,7 @@ function openAccessEditor(btn) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${getIdToken()}`,
+          Authorization: `Bearer ${await getFreshIdToken()}`,
         },
         body: JSON.stringify({ action: 'set-groups', email, apps }),
       });
@@ -515,7 +518,7 @@ async function handleNudgeOne(btn) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${getIdToken()}`,
+        Authorization: `Bearer ${await getFreshIdToken()}`,
       },
       body: JSON.stringify({ action: 'nudge', email }),
     });
@@ -562,7 +565,7 @@ async function handleDeleteUser(btn) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${getIdToken()}`,
+        Authorization: `Bearer ${await getFreshIdToken()}`,
       },
       body: JSON.stringify({ action: 'delete', email }),
     });
@@ -595,7 +598,7 @@ async function handleNudgeAllStuck(stuckCount) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${getIdToken()}`,
+        Authorization: `Bearer ${await getFreshIdToken()}`,
       },
       body: JSON.stringify({ action: 'nudge-all-stuck' }),
     });
@@ -621,14 +624,11 @@ async function handleNudgeAllStuck(stuckCount) {
 // ── Passkeys ────────────────────────────────────────────────────
 
 async function loadPasskeys() {
-  const token = getAccessToken();
-  if (!token) return;
-
   const status = document.getElementById('passkey-status');
   const list = document.getElementById('passkey-list');
 
   try {
-    const passkeys = await listPasskeys(token);
+    const passkeys = await listPasskeys(await getFreshAccessToken());
     if (passkeys.length === 0) {
       status.textContent = 'No passkeys registered yet. Click to add one.';
       list.innerHTML = '';
@@ -664,7 +664,7 @@ async function handleRegisterPasskey() {
   btn.disabled = true;
   btn.textContent = 'Setting up…';
   try {
-    await registerPasskey(getAccessToken());
+    await registerPasskey(await getFreshAccessToken());
     status.textContent = 'Passkey added.';
     await loadPasskeys();
   } catch (err) {
@@ -682,7 +682,7 @@ async function handleRegisterPasskey() {
 async function handleDeletePasskey(id) {
   if (!confirm('Remove this passkey? You will not be able to sign in with it after.')) return;
   try {
-    await deletePasskey(getAccessToken(), id);
+    await deletePasskey(await getFreshAccessToken(), id);
     await loadPasskeys();
   } catch (err) {
     alert(`Couldn't remove passkey: ${err.message}`);

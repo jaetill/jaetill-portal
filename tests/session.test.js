@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ensureSession, getIdToken } from '../src/js/auth.js';
+import { ensureSession, getFreshAccessToken, getFreshIdToken, getIdToken } from '../src/js/auth.js';
 
 const HOUR = 3_600_000;
 
@@ -65,5 +65,28 @@ describe('ensureSession', () => {
     seed({ expiresIn: -HOUR });
     expect(await ensureSession()).toBe(false);
     expect(localStorage.getItem('jp.refresh.token')).toBe('refresh-1');
+  });
+});
+
+describe('tokens for API calls', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('renews a session that expired while the page was open', async () => {
+    const fetchMock = respond(200, {
+      id_token: 'new-id',
+      access_token: 'new-access',
+      expires_in: 3600,
+    });
+    seed({ expiresIn: -HOUR });
+    expect(await getFreshIdToken()).toBe('new-id');
+    expect(await getFreshAccessToken()).toBe('new-access');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('says to reload when the session cannot be renewed', async () => {
+    respond(400);
+    seed({ expiresIn: -HOUR });
+    await expect(getFreshIdToken()).rejects.toThrow('Reload the page to sign in again');
   });
 });
