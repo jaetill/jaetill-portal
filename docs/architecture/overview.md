@@ -12,7 +12,7 @@ graph LR
   InviteLambda -->|create/nudge users| Cognito[Cognito User Pool]
   InviteLambda -->|send emails| Postmark
   InviteLambda -->|fetch secrets| SM[AWS Secrets Manager]
-  Browser -->|launch sibling| Sibling[meal-planner / game-night / carto]
+  Browser -->|launch sibling| Sibling[meal-planner / game-night]
   HostedUI -.shared session cookie.-> Sibling
 ```
 

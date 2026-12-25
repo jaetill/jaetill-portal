@@ -1,6 +1,6 @@
 # jaetill-portal
 
-Single-page launcher at `jaetill.com`. Sign in once via Cognito Hosted UI; tiles for meal-planner, game-night, carto, and other sibling apps you have access to. Cross-app session is shared at `just.jaetill.com` via Cognito App Clients so sibling apps auto-sign-in.
+Single-page launcher at `jaetill.com`. Sign in once via Cognito Hosted UI; tiles for meal-planner, game-night, and other sibling apps you have access to. Cross-app session is shared at `just.jaetill.com` via Cognito App Clients so sibling apps auto-sign-in.
 
 ## Stack
 

@@ -217,7 +217,6 @@ const APP_LABEL_BY_GROUP = {
   admins: { label: 'Admin', cls: 'bg-gray-900 text-white' },
   'meal-planner-users': { label: 'Meal Planner', cls: 'bg-emerald-100 text-emerald-800' },
   'game-night-users': { label: 'Game Night', cls: 'bg-amber-100 text-amber-800' },
-  'carto-users': { label: 'Carto', cls: 'bg-slate-200 text-slate-800' },
   'splendor-users': { label: 'Agalma', cls: 'bg-rose-100 text-rose-800' },
 };
 

@@ -51,9 +51,9 @@ describe('buildAccessEmail', () => {
     const many = buildAccessEmail({
       ...BASE,
       variant: 'invite',
-      appNames: ['Game Night', 'Carto', 'Meal Planner'],
+      appNames: ['Game Night', 'Agalma', 'Meal Planner'],
     });
-    expect(many.text).toContain('access to Game Night, Carto and Meal Planner.');
+    expect(many.text).toContain('access to Game Night, Agalma and Meal Planner.');
   });
 
   it('omits the apps line entirely when none are given', () => {
