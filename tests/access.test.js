@@ -12,9 +12,12 @@ const { APP_TO_GROUP, OPEN_APP_LABELS, diffAppGroups } = require(
 
 describe('diffAppGroups', () => {
   it('adds missing app groups and removes unchecked ones', () => {
-    const r = diffAppGroups(['meal-planner-users', 'carto-users'], ['meal-planner', 'game-night']);
+    const r = diffAppGroups(
+      ['meal-planner-users', 'splendor-users'],
+      ['meal-planner', 'game-night'],
+    );
     expect(r.add).toEqual(['game-night-users']);
-    expect(r.remove).toEqual(['carto-users']);
+    expect(r.remove).toEqual(['splendor-users']);
     expect(r.unknown).toEqual([]);
   });
 

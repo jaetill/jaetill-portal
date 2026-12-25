@@ -12,7 +12,6 @@
 const APP_TO_GROUP = {
   'meal-planner': 'meal-planner-users',
   'game-night': 'game-night-users',
-  carto: 'carto-users',
   splendor: 'splendor-users',
 };
 
@@ -21,7 +20,6 @@ const APP_TO_GROUP = {
 const APP_LABEL = {
   'meal-planner': 'Meal Planner',
   'game-night': 'Game Night',
-  carto: 'Carto',
   splendor: 'Agalma',
 };
 

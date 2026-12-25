@@ -29,16 +29,6 @@ export const APPS = [
     groups: ['game-night-users'],
   },
   {
-    id: 'carto',
-    name: 'Carto',
-    description: 'Penetration-testing engagement maps.',
-    url: 'https://carto.jaetill.com',
-    icon: '🗺️',
-    accent: 'from-blue-50 to-cyan-100',
-    groups: ['carto-users'],
-    // No `hidden` — only users in carto-users (currently just jaetill) see this tile.
-  },
-  {
     id: 'draft',
     name: 'Draft Assistant',
     description: 'Live fantasy football draft guidance.',
@@ -47,7 +37,7 @@ export const APPS = [
     accent: 'from-amber-50 to-orange-100',
     groups: ['admins'],
     // Personal tool. The site itself is unauthenticated (Sleeper data is
-    // public), but the tile is only surfaced to admins — same spirit as carto:
+    // public), but the tile is only surfaced to admins:
     // not advertised in the general launcher.
   },
   {

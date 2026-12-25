@@ -27,7 +27,6 @@ describe('appsForUser', () => {
     expect(result.some((app) => app.id === 'meal-planner')).toBe(true);
     expect(result.some((app) => app.id === 'splendor')).toBe(false);
     expect(result.some((app) => app.id === 'game-night')).toBe(false);
-    expect(result.some((app) => app.id === 'carto')).toBe(false);
   });
 
   test('hidden app is never returned regardless of groups', () => {
@@ -56,7 +55,6 @@ describe('appsForUser', () => {
     expect(result.some((app) => app.id === 'meal-planner')).toBe(true);
     expect(result.some((app) => app.id === 'game-night')).toBe(true);
     expect(result.some((app) => app.id === 'splendor')).toBe(false);
-    expect(result.some((app) => app.id === 'carto')).toBe(false);
   });
 
   test('splendor is only visible to members of splendor-users', () => {
