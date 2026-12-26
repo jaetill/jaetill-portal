@@ -23,10 +23,18 @@ function injectButton() {
   btn.textContent = 'Feedback';
   btn.setAttribute('aria-label', 'Send feedback');
   btn.style.cssText = [
-    'position:fixed', 'bottom:5rem', 'right:1rem', 'z-index:9999',
-    'padding:.5rem 1rem', 'background:#4f46e5', 'color:white',
-    'border:none', 'border-radius:6px', 'cursor:pointer',
-    'font-size:.875rem', 'box-shadow:0 2px 8px rgba(0,0,0,0.15)',
+    'position:fixed',
+    'bottom:5rem',
+    'right:1rem',
+    'z-index:9999',
+    'padding:.5rem 1rem',
+    'background:#4f46e5',
+    'color:white',
+    'border:none',
+    'border-radius:6px',
+    'cursor:pointer',
+    'font-size:.875rem',
+    'box-shadow:0 2px 8px rgba(0,0,0,0.15)',
   ].join(';');
   btn.addEventListener('click', openForm);
   document.body.appendChild(btn);
@@ -34,10 +42,14 @@ function injectButton() {
 
 function openForm() {
   const existing = document.getElementById('jp-feedback-dialog');
-  if (existing) { existing.focus(); return; }
+  if (existing) {
+    existing.focus();
+    return;
+  }
 
   const dialog = document.createElement('dialog');
   dialog.id = 'jp-feedback-dialog';
+  dialog.style.margin = 'auto'; // Tailwind's reset removes the centering
   dialog.innerHTML = `
     <form method="dialog" id="jp-feedback-form" style="display:flex;flex-direction:column;gap:.75rem;min-width:320px;max-width:480px;padding:.5rem;">
       <h3 style="margin:0;font-size:1.125rem;">Send feedback</h3>
@@ -54,11 +66,6 @@ function openForm() {
         <textarea name="description" rows="5" minlength="10" maxlength="2000" required
           style="padding:.5rem;border:1px solid #cbd5e1;border-radius:4px;font-family:inherit;"></textarea>
       </label>
-      <label style="display:flex;flex-direction:column;gap:.25rem;font-size:.875rem;">
-        Email (optional, for follow-up)
-        <input type="email" name="email" placeholder="optional"
-          style="padding:.5rem;border:1px solid #cbd5e1;border-radius:4px;">
-      </label>
       <input type="text" name="website" tabindex="-1" autocomplete="off"
         aria-hidden="true" style="position:absolute;left:-9999px;">
       <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem;">
@@ -72,7 +79,7 @@ function openForm() {
         </button>
       </div>
       <p id="jp-feedback-status" style="margin:0;font-size:.75rem;color:#64748b;min-height:1.25em;"></p>
-      <small style="color:#94a3b8;">We collect only what you type. Email is optional and used only to follow up.</small>
+      <small style="color:#94a3b8;">This is posted publicly on GitHub, with this page's address and your browser version.</small>
     </form>
   `;
   document.body.appendChild(dialog);
@@ -97,7 +104,6 @@ function openForm() {
       page_url: window.location.href,
       user_agent: navigator.userAgent,
     };
-    if (fd.get('email')) payload.email = fd.get('email');
     if (fd.get('website')) payload.website = fd.get('website');
 
     try {
@@ -109,7 +115,10 @@ function openForm() {
       if (res.ok) {
         const data = await res.json();
         status.textContent = `Thanks! Reference: ${data.id}`;
-        setTimeout(() => { dialog.close(); dialog.remove(); }, 1800);
+        setTimeout(() => {
+          dialog.close();
+          dialog.remove();
+        }, 1800);
       } else if (res.status === 429) {
         status.textContent = 'Too many submissions; please try again later.';
         submitBtn.disabled = false;
